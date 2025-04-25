@@ -5,6 +5,7 @@ File Organizer - Organize files by type and other criteria
 
 import os
 import sys
+import shutil
 from pathlib import Path
 
 # File type mappings
@@ -29,20 +30,14 @@ def get_file_category(file_path):
 
     return 'others'
 
-def main():
-    if len(sys.argv) != 2:
-        print("Usage: python file_organizer.py <directory_path>")
-        sys.exit(1)
-
-    target_dir = Path(sys.argv[1])
+def organize_files(target_dir, dry_run=True):
+    """Organize files into subdirectories by category."""
+    target_dir = Path(target_dir)
 
     if not target_dir.exists() or not target_dir.is_dir():
-        print(f"Error: {target_dir} is not a valid directory")
-        sys.exit(1)
+        raise ValueError(f"{target_dir} is not a valid directory")
 
-    print(f"Organizing files in: {target_dir}")
-
-    # Get all files in the directory
+    # Get all files in the directory (excluding subdirectories)
     files = [f for f in target_dir.iterdir() if f.is_file()]
 
     if not files:
@@ -57,14 +52,54 @@ def main():
             categories[category] = []
         categories[category].append(file_path)
 
-    # Display organization plan
-    print("\nFiles will be organized as follows:")
+    # Create directories and move files
+    moved_files = 0
     for category, file_list in categories.items():
+        category_dir = target_dir / category
+
+        if not dry_run:
+            category_dir.mkdir(exist_ok=True)
+
         print(f"\n{category.upper()} ({len(file_list)} files):")
-        for file_path in file_list[:5]:  # Show first 5 files
-            print(f"  - {file_path.name}")
-        if len(file_list) > 5:
-            print(f"  ... and {len(file_list) - 5} more files")
+
+        for file_path in file_list:
+            destination = category_dir / file_path.name
+
+            if dry_run:
+                print(f"  Would move: {file_path.name} -> {category}/")
+            else:
+                try:
+                    shutil.move(str(file_path), str(destination))
+                    print(f"  Moved: {file_path.name} -> {category}/")
+                    moved_files += 1
+                except Exception as e:
+                    print(f"  Error moving {file_path.name}: {e}")
+
+    if not dry_run:
+        print(f"\nSuccessfully organized {moved_files} files.")
+
+def main():
+    if len(sys.argv) < 2:
+        print("Usage: python file_organizer.py <directory_path> [--execute]")
+        print("  --execute: Actually move files (default is dry-run mode)")
+        sys.exit(1)
+
+    target_dir = sys.argv[1]
+    execute_mode = "--execute" in sys.argv
+
+    try:
+        print(f"Organizing files in: {target_dir}")
+        if not execute_mode:
+            print("Running in DRY-RUN mode. Use --execute to actually move files.")
+
+        organize_files(target_dir, dry_run=not execute_mode)
+
+    except ValueError as e:
+        print(f"Error: {e}")
+        sys.exit(1)
+    except Exception as e:
+        print(f"Unexpected error: {e}")
+        sys.exit(1)
 
 if __name__ == "__main__":
     main()

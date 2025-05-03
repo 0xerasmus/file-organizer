@@ -5,11 +5,12 @@ File Organizer - Organize files by type and other criteria
 
 import os
 import sys
+import json
 import shutil
 from pathlib import Path
 
-# File type mappings
-FILE_TYPES = {
+# Default file type mappings
+DEFAULT_FILE_TYPES = {
     'images': ['.jpg', '.jpeg', '.png', '.gif', '.bmp', '.svg', '.webp'],
     'documents': ['.pdf', '.doc', '.docx', '.txt', '.rtf', '.odt'],
     'spreadsheets': ['.xls', '.xlsx', '.csv', '.ods'],
@@ -20,19 +21,42 @@ FILE_TYPES = {
     'code': ['.py', '.js', '.html', '.css', '.cpp', '.java', '.go', '.rs']
 }
 
-def get_file_category(file_path):
+def load_config(config_path=None):
+    """Load configuration from JSON file."""
+    if config_path is None:
+        config_path = Path(__file__).parent / "config.json"
+
+    try:
+        with open(config_path, 'r') as f:
+            config = json.load(f)
+        return config
+    except FileNotFoundError:
+        print(f"Config file not found: {config_path}. Using defaults.")
+        return {
+            "file_types": DEFAULT_FILE_TYPES,
+            "default_category": "others"
+        }
+    except json.JSONDecodeError as e:
+        print(f"Error parsing config file: {e}. Using defaults.")
+        return {
+            "file_types": DEFAULT_FILE_TYPES,
+            "default_category": "others"
+        }
+
+def get_file_category(file_path, file_types):
     """Determine the category of a file based on its extension."""
     suffix = file_path.suffix.lower()
 
-    for category, extensions in FILE_TYPES.items():
+    for category, extensions in file_types.items():
         if suffix in extensions:
             return category
 
     return 'others'
 
-def organize_files(target_dir, dry_run=True):
+def organize_files(target_dir, dry_run=True, config_path=None):
     """Organize files into subdirectories by category."""
     target_dir = Path(target_dir)
+    config = load_config(config_path)
 
     if not target_dir.exists() or not target_dir.is_dir():
         raise ValueError(f"{target_dir} is not a valid directory")
@@ -47,7 +71,7 @@ def organize_files(target_dir, dry_run=True):
     # Group files by category
     categories = {}
     for file_path in files:
-        category = get_file_category(file_path)
+        category = get_file_category(file_path, config['file_types'])
         if category not in categories:
             categories[category] = []
         categories[category].append(file_path)

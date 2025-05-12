@@ -7,6 +7,7 @@ import os
 import sys
 import json
 import shutil
+import logging
 from pathlib import Path
 
 # Default file type mappings
@@ -21,6 +22,18 @@ DEFAULT_FILE_TYPES = {
     'code': ['.py', '.js', '.html', '.css', '.cpp', '.java', '.go', '.rs']
 }
 
+def setup_logging(verbose=False):
+    """Setup logging configuration."""
+    level = logging.DEBUG if verbose else logging.INFO
+    logging.basicConfig(
+        level=level,
+        format='%(asctime)s - %(levelname)s - %(message)s',
+        handlers=[
+            logging.FileHandler('file_organizer.log'),
+            logging.StreamHandler()
+        ]
+    )
+
 def load_config(config_path=None):
     """Load configuration from JSON file."""
     if config_path is None:
@@ -29,15 +42,16 @@ def load_config(config_path=None):
     try:
         with open(config_path, 'r') as f:
             config = json.load(f)
+        logging.info(f"Loaded configuration from {config_path}")
         return config
     except FileNotFoundError:
-        print(f"Config file not found: {config_path}. Using defaults.")
+        logging.warning(f"Config file not found: {config_path}. Using defaults.")
         return {
             "file_types": DEFAULT_FILE_TYPES,
             "default_category": "others"
         }
     except json.JSONDecodeError as e:
-        print(f"Error parsing config file: {e}. Using defaults.")
+        logging.error(f"Error parsing config file: {e}. Using defaults.")
         return {
             "file_types": DEFAULT_FILE_TYPES,
             "default_category": "others"
@@ -93,36 +107,68 @@ def organize_files(target_dir, dry_run=True, config_path=None):
                 print(f"  Would move: {file_path.name} -> {category}/")
             else:
                 try:
+                    if destination.exists():
+                        logging.warning(f"File already exists: {destination}. Skipping.")
+                        print(f"  Skipped: {file_path.name} (already exists)")
+                        continue
+
                     shutil.move(str(file_path), str(destination))
                     print(f"  Moved: {file_path.name} -> {category}/")
+                    logging.info(f"Moved {file_path} to {destination}")
                     moved_files += 1
+                except PermissionError as e:
+                    error_msg = f"Permission denied moving {file_path.name}: {e}"
+                    print(f"  Error: {error_msg}")
+                    logging.error(error_msg)
+                except FileNotFoundError as e:
+                    error_msg = f"File not found {file_path.name}: {e}"
+                    print(f"  Error: {error_msg}")
+                    logging.error(error_msg)
                 except Exception as e:
-                    print(f"  Error moving {file_path.name}: {e}")
+                    error_msg = f"Unexpected error moving {file_path.name}: {e}"
+                    print(f"  Error: {error_msg}")
+                    logging.error(error_msg)
 
     if not dry_run:
         print(f"\nSuccessfully organized {moved_files} files.")
+        logging.info(f"Organization complete. Moved {moved_files} files.")
 
 def main():
     if len(sys.argv) < 2:
-        print("Usage: python file_organizer.py <directory_path> [--execute]")
+        print("Usage: python file_organizer.py <directory_path> [--execute] [--verbose]")
         print("  --execute: Actually move files (default is dry-run mode)")
+        print("  --verbose: Enable verbose logging")
         sys.exit(1)
 
     target_dir = sys.argv[1]
     execute_mode = "--execute" in sys.argv
+    verbose_mode = "--verbose" in sys.argv
+
+    setup_logging(verbose_mode)
 
     try:
+        logging.info(f"Starting file organization in: {target_dir}")
         print(f"Organizing files in: {target_dir}")
+
         if not execute_mode:
             print("Running in DRY-RUN mode. Use --execute to actually move files.")
+            logging.info("Running in dry-run mode")
 
         organize_files(target_dir, dry_run=not execute_mode)
 
     except ValueError as e:
-        print(f"Error: {e}")
+        error_msg = f"Invalid directory: {e}"
+        print(f"Error: {error_msg}")
+        logging.error(error_msg)
         sys.exit(1)
+    except KeyboardInterrupt:
+        print("\nOperation cancelled by user.")
+        logging.info("Operation cancelled by user")
+        sys.exit(0)
     except Exception as e:
-        print(f"Unexpected error: {e}")
+        error_msg = f"Unexpected error: {e}"
+        print(f"Error: {error_msg}")
+        logging.critical(error_msg, exc_info=True)
         sys.exit(1)
 
 if __name__ == "__main__":
